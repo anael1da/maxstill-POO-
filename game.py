@@ -14,6 +14,7 @@ from map import GameMap
 from screens import screen_pistas, screen_final
 from minigames import PiscinaGame, GolGame, PerucaGame, FiosGame
 from corrida import Corrida
+from audio import tocar_musica
 
 
 class Game:
@@ -54,6 +55,30 @@ class Game:
 
         self.found_professor = False
         self.race_unlocked = False
+
+        # Controle da música atual
+        self.musica_atual = None
+
+    # ── CONTROLE DAS MÚSICAS ─────────────────
+
+    def atualizar_musica(self):
+
+        if self.phase == "final":
+            musica = "final"
+
+        elif self.phase == "minigame":
+            musica = "minigame"
+
+        elif self.scene == "corrida":
+            musica = "corrida"
+
+        else:
+            musica = "escola"
+
+        # Só troca a música quando a cena mudar
+        if self.musica_atual != musica:
+            tocar_musica(musica)
+            self.musica_atual = musica
 
     # ── CÂMERA ─────────────────────────────
 
@@ -169,6 +194,9 @@ class Game:
     # ── UPDATE ──────────────────────────────
 
     def update(self, events):
+
+        # Atualiza a música conforme a cena ou fase
+        self.atualizar_musica()
 
         keys = pygame.key.get_pressed()
 

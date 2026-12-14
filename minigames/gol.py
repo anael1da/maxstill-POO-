@@ -17,11 +17,11 @@ class GolGame(Minigame):
 
     Mecânica:
         - Uma bola se move horizontalmente dentro da goleira (bar_pos 0→1→0)
-        - Zona de acerto: 35%–65% do comprimento da goleira
-        - Precisa de 2 gols (need) em até 3 erros (attempts)
-        - A velocidade aumenta a cada tentativa (+0.002 por round)
+        - Zona de acerto: 40%–60% do comprimento da goleira
+        - Precisa de 3 gols (need) em até 3 erros (attempts)
+        - A velocidade aumenta só a cada gol acertado (+0.008 por gol)
 
-    Condição de vitória:  self.wins >= 2
+    Condição de vitória:  self.wins >= 3
     Condição de derrota:  self.attempts <= 0
 
     Impacto no jogo:
@@ -34,9 +34,13 @@ class GolGame(Minigame):
         self.bar_pos   = 0.0     # posição relativa da bola (0.0 = esquerda, 1.0 = direita)
         self.bar_dir   = 1       # direção do movimento (+1 ou -1)
         self.bar_spd   = 0.012   # velocidade inicial da bola
+        self.spd_add   = 0.008   # quanto a bola acelera a cada gol
+        self.spd_max   = 0.035   # velocidade máxima da bola
+        self.zone_min  = 0.40    # início da zona de acerto
+        self.zone_max  = 0.60    # fim da zona de acerto
         self.attempts  = 3       # tentativas restantes (erros permitidos)
         self.wins      = 0       # gols marcados
-        self.need      = 2       # gols necessários para vencer
+        self.need      = 3       # gols necessários para vencer
         self.phase     = "playing"   # "playing" ou "show_result"
         self.phase_t   = 0           # contador de frames na fase show_result
         self.last_ok   = None        # resultado da última tentativa (bool)
@@ -47,19 +51,20 @@ class GolGame(Minigame):
         """
         Registra o pressionamento de ESPAÇO ou E durante a fase "playing".
 
-        Verifica se bar_pos está na zona de acerto (0.35 a 0.65).
+        Verifica se bar_pos está na zona de acerto (0.40 a 0.60).
         Resultado:
-            Acerto → wins += 1; verifica vitória
+            Acerto → wins += 1; bola fica mais rápida; verifica vitória
             Erro   → attempts -= 1; verifica derrota
         Muda para fase "show_result" para exibir "GOL!" ou "FORA!" brevemente.
         """
         if self.done or self.phase != "playing":
             return
         if event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_e):
-            ok = 0.35 < self.bar_pos < 0.65
+            ok = self.zone_min < self.bar_pos < self.zone_max
             self.last_ok = ok
             if ok:
                 self.wins += 1
+                self.bar_spd = min(self.bar_spd + self.spd_add, self.spd_max)
             else:
                 self.attempts -= 1
             self.rounds += 1
@@ -81,18 +86,16 @@ class GolGame(Minigame):
 
         Fase "playing":
             - bar_pos avança por bar_spd; inverte direção nas bordas
-            - bar_spd aumenta gradualmente com o número de rounds,
-              tornando o jogo mais difícil a cada chute
 
         Fase "show_result":
             - Aguarda 50 frames (~0.83s) antes de voltar ao "playing"
         """
         if self.phase == "playing":
             self.bar_pos += self.bar_spd * self.bar_dir
-            if self.bar_pos >= 1: self.bar_dir = -1
-            if self.bar_pos <= 0: self.bar_dir =  1
-            # Dificuldade crescente: +0.002 por round completado
-            self.bar_spd = 0.012 + self.rounds * 0.002
+            if self.bar_pos >= 1:
+                self.bar_pos, self.bar_dir = 1.0, -1   # não passa da trave direita
+            if self.bar_pos <= 0:
+                self.bar_pos, self.bar_dir = 0.0,  1   # não passa da trave esquerda
         elif self.phase == "show_result":
             self.phase_t += 1
             if self.phase_t > 50:
@@ -105,7 +108,7 @@ class GolGame(Minigame):
         Elementos visuais:
             - Fundo verde com padrão de grama (quadrados alternados)
             - Goleira branca (300×120 px)
-            - Zona de acerto verde translúcida (30% central)
+            - Zona de acerto verde translúcida (20% central)
             - Bola branca na posição bar_pos dentro da goleira
             - Jogador (bola amarela + retângulo) na parte inferior
             - Feedback "GOL!" ou "FORA!" entre tentativas
@@ -124,9 +127,9 @@ class GolGame(Minigame):
         gx, gy = SW // 2 - gw // 2, 80
         pygame.draw.rect(self.screen, C_WHITE, (gx, gy, gw, gh), 4)  # apenas borda
 
-        # Zona de acerto (30% central da goleira), transparente
-        zw = int(gw * 0.3)
-        zx = gx + gw // 2 - zw // 2
+        # Zona de acerto (20% central da goleira), transparente
+        zw = int(gw * (self.zone_max - self.zone_min))
+        zx = gx + int(gw * self.zone_min)
         s  = pygame.Surface((zw, gh), pygame.SRCALPHA)
         s.fill((0, 255, 0, 60))
         self.screen.blit(s, (zx, gy))
@@ -161,5 +164,3 @@ class GolGame(Minigame):
             self.screen.blit(s2, (0, SH // 2 + 70))
             draw_text_center(self.screen, self.msg, font_lg,
                              C_GREEN if self.success else C_RED, SW // 2, SH // 2 + 100)
-
-
