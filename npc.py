@@ -145,7 +145,7 @@ class NPC:
             bounds = self.sprite.get_bounding_rect()
             self.sprite = self.sprite.subsurface(bounds).copy()
 
-            altura = 64
+            altura = 56
             largura = round(
                 self.sprite.get_width() * altura / self.sprite.get_height()
             )
@@ -154,7 +154,7 @@ class NPC:
                 self.sprite, (largura, altura)
             )
         else:
-            self.sprite = pygame.transform.scale(sheet, (48, 64))
+            self.sprite = pygame.transform.scale(sheet, (42, 56))
 
     def rect(self):
         h = self.SIZE

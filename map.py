@@ -11,7 +11,9 @@ MAP_COLLIDERS = [
     # Muro externo, deixando abertura na porta superior.
     (0, 0, 650, 91),
     (752, 0, 650, 91),
-    (0, 1030, 1402, 92),
+    # Parede inferior: abertura na porta secreta central indicada no mapa.
+    (0, 1030, 650, 92),
+    (752, 1030, 650, 92),
 
     # Laterais do muro.
     (0, 91, 68, 939),
@@ -35,9 +37,12 @@ ROOMS = [(308, 175, 501, 435), (780, 175, 501, 913),
          (308, 630, 961, 435), (780, 630, 961, 913)]
 for left, top, bottom, door_x in ROOMS:
     right = left + 315
+    MAP_COLLIDERS.append((left, top, 315, 46))
+
+    # Paredes esquerdas das salas, sem passagem secreta interna.
+    MAP_COLLIDERS.append((left, top + 46, 28, bottom - top - 46))
+
     MAP_COLLIDERS.extend([
-        (left, top, 315, 46),
-        (left, top + 46, 28, bottom - top - 46),
         (right - 28, top + 46, 28, bottom - top - 46),
         (left + 28, bottom - 61, door_x - left - 28, 61),
         (door_x + 56, bottom - 61, right - 28 - door_x - 56, 61),
@@ -80,9 +85,12 @@ class GameMap:
         ox, oy = self.offset
         self.walls.extend([pygame.Rect(0, 0, ox, SH), pygame.Rect(ox + size[0], 0, SW - ox - size[0], SH)])
 
-         # Área que detecta a entrada na porta superior.
-        self.door_trigger = self.transform_rect((650, 0, 102, 150))
-        
+        # Easter egg: porta central da parede inferior.
+        # Corrida: porta superior, identificada pela placa 'Saída'.
+        self.secret_door_trigger = self.transform_rect((660, 970, 82, 60))
+        self.secret_door_hint = self.transform_rect((660, 1030, 82, 92))
+        self.door_trigger = self.transform_rect((660, 0, 82, 100))
+
         self.minimap = pygame.transform.smoothscale(self.image, (180, 120))
 
     def world_position(self, point):

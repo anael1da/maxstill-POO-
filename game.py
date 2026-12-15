@@ -1,4 +1,3 @@
-
 """
 game.py — Classe Game: gerenciador de estado principal.
 """
@@ -55,6 +54,7 @@ class Game:
 
         self.found_professor = False
         self.race_unlocked = False
+        self.secret_room_found = False
 
         # Controle da música atual
         self.musica_atual = None
@@ -115,6 +115,25 @@ class Game:
 
             self.phase = "dialog"
 
+    # ── EASTER EGG: SALA SECRETA DE ZÉ CARLOS ──
+
+    def discover_secret_room(self):
+        if self.secret_room_found:
+            return
+
+        self.secret_room_found = True
+        self.race_unlocked = True
+        self.player.pistas.append(
+            "Zé Carlos estava escondendo Romerito: ele está esperando na pista de corrida!"
+        )
+        self.dialog.start([
+            "MAX: Ué... uma porta escondida?",
+            "ZE CARLOS: Você encontrou minha sala secreta!",
+            "ZE CARLOS: Romerito está esperando por você na pista.",
+            "MAX: Então não preciso investigar os quatro professores!"
+        ])
+        self.phase = "dialog"
+
     # ── INICIAR MINIGAME ─────────────────────
 
     def start_minigame(self, npc):
@@ -169,8 +188,18 @@ class Game:
 
     # ── DIÁLOGO APÓS A CORRIDA ───────────────
 
-    def finish_race_dialog(self):
+    def begin_race_countdown(self):
+        self.corrida.begin_countdown()
+        self.phase = "race_countdown"
 
+    def finish_race_dialog(self):
+        # Só volta para a escola depois que o jogador terminar o diálogo.
+        tx, ty = self.gmap.player_start()
+        self.player.x = tx * 32 + 16
+        self.player.y = ty * 32 + 16
+        self.player.stop()
+        self.scene = "escola"
+        self.corrida = None
         self.phase = "final"
 
     # ── INTERAÇÃO COM NPCs ───────────────────
@@ -200,44 +229,17 @@ class Game:
 
         keys = pygame.key.get_pressed()
 
-        # EXPLORAÇÃO
+        # EXPLORAÇÃO E CORRIDA
         if self.phase == "explore":
 
-            # FASE DA CORRIDA
             if self.scene == "corrida":
-
                 self.corrida.update(self.player, keys)
 
                 if self.corrida.done:
+                    self.corrida.start_result_animation(self.corrida.winner)
+                    self.phase = "race_result"
 
-                    if self.corrida.winner == "max":
-                        resultado = [
-                            "MAX VENCEU A CORRIDA!",
-                            "Voce conseguiu chegar primeiro!"
-                        ]
-                    else:
-                        resultado = [
-                            "ROMERITO VENCEU A CORRIDA!",
-                            "Dessa vez ele chegou primeiro."
-                        ]
-
-                    self.dialog.start(
-                        resultado,
-                        callback=self.finish_race_dialog
-                    )
-
-                    self.phase = "dialog"
-                    self.scene = "escola"
-                    self.corrida = None
-
-                    tx, ty = self.gmap.player_start()
-                    self.player.x = tx * 32 + 16
-                    self.player.y = ty * 32 + 16
-                    self.player.stop()
-
-            # FASE DA ESCOLA
             else:
-
                 dx = keys[pygame.K_d] - keys[pygame.K_a]
                 dy = keys[pygame.K_s] - keys[pygame.K_w]
 
@@ -246,62 +248,69 @@ class Game:
                 else:
                     self.player.stop()
 
-                # PORTINHA DA CORRIDA
+                # Entrada da portinha: verifica a área inteira da abertura,
+                # depois da movimentação, e inicia a cena apenas uma vez.
                 if (
                     self.race_unlocked
-                    and self.gmap.door_trigger.colliderect(
-                        self.player.rect()
-                    )
+                    and self.gmap.door_trigger.colliderect(self.player.rect())
                 ):
-
                     self.scene = "corrida"
                     self.corrida = Corrida()
-
                     self.player.x = 80
                     self.player.y = self.corrida.player_y
-
                     self.player.stop()
+                    self.dialog.start([
+                        "Romerito: Finalmente te encontrei, Max!",
+                        "Romerito: Que tal resolver isso numa corrida?",
+                        "Max: Bora! Dessa vez eu vou ganhar!",
+                        "Romerito: Entao se prepare!"
+                    ], callback=self.begin_race_countdown)
+                    self.phase = "dialog"
+                    return
 
-                    print("FASE DA CORRIDA INICIADA!")
-
-            # TECLAS DA ESCOLA
-            if self.scene == "escola":
-
-                for ev in events:
-
-                    if ev.type == pygame.KEYDOWN:
-
-                        if ev.key in (pygame.K_e, pygame.K_SPACE):
-                            self.interact()
-
-                        elif ev.key == pygame.K_TAB:
-                            screen_pistas(
-                                self.screen,
-                                self.clock,
-                                self.player
-                            )
+                if self.scene == "escola":
+                    for ev in events:
+                        if ev.type == pygame.KEYDOWN:
+                            if ev.key in (pygame.K_e, pygame.K_SPACE):
+                                if (
+                                    self.gmap.secret_door_trigger.colliderect(self.player.rect())
+                                    and not self.secret_room_found
+                                ):
+                                    self.discover_secret_room()
+                                else:
+                                    self.interact()
+                            elif ev.key == pygame.K_TAB:
+                                screen_pistas(self.screen, self.clock, self.player)
 
         # DIÁLOGO
         elif self.phase == "dialog":
-
             for ev in events:
-
-                if ev.type == pygame.KEYDOWN and ev.key in (
-                    pygame.K_e,
-                    pygame.K_SPACE
-                ):
-
+                if ev.type == pygame.KEYDOWN and ev.key in (pygame.K_e, pygame.K_SPACE):
                     self.dialog.advance()
-
-                    print("DIÁLOGO AVANÇOU")
-                    print("DIÁLOGO ATIVO:", self.dialog.active)
-                    print("FASE:", self.phase)
-
-                    if (
-                        not self.dialog.active
-                        and self.phase == "dialog"
-                    ):
+                    # O callback pode mudar a fase; não sobrescreve essa mudança.
+                    if not self.dialog.active and self.phase == "dialog":
                         self.phase = "explore"
+
+        # PREPARAÇÃO DA CORRIDA
+        elif self.phase == "race_countdown":
+            if self.corrida.countdown_number() is None and self.corrida.started:
+                self.phase = "explore"
+
+        # ANIMAÇÃO DO RESULTADO
+        elif self.phase == "race_result":
+            if self.corrida.result_animation_finished():
+                if self.corrida.winner == "max":
+                    resultado = [
+                        "MAX VENCEU A CORRIDA!",
+                        "Romerito: Rapaz, voce correu muito! Parabens!"
+                    ]
+                else:
+                    resultado = [
+                        "ROMERITO VENCEU A CORRIDA!",
+                        "Romerito: KKKKK! Dessa vez eu levei a melhor!"
+                    ]
+                self.dialog.start(resultado, callback=self.finish_race_dialog)
+                self.phase = "dialog"
 
         # MINIGAME
         elif self.phase == "minigame":
@@ -344,6 +353,8 @@ class Game:
 
             self.corrida.draw(self.screen)
             self.player.draw(self.screen, 0, 0)
+            if self.phase == "dialog":
+                self.dialog.draw(self.screen)
 
             pygame.display.flip()
             return
